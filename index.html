@@ -165,10 +165,13 @@
   </div>
 
   <script>
+    // URL Web App Google Apps Script Anda
+    const GAS_WEB_APP_URL = "https://script.google.com/macros/s/AKfycbypkVdhRaA1ewn-55_Hr6jpNQmRPX3vFFhlMa8yUrCFax9GnQRtEe58TWjiGEu-ZC2K5g/exec";
+
     let allFiles = [];
     let fileToDeleteId = null;
 
-    // Cek apakah berjalan di dalam lingkungan Google Apps Script atau preview lokal
+    // Cek apakah berjalan di dalam iframe GAS atau di hosting eksternal (GitHub Pages)
     const isGAS = typeof google !== 'undefined' && google.script && google.script.run;
 
     window.onload = function() {
@@ -177,7 +180,7 @@
       
       // Auto-sync setiap 10 detik agar file dari device lain muncul otomatis
       setInterval(() => {
-        if (isGAS && document.visibilityState === 'visible') {
+        if (document.visibilityState === 'visible') {
           loadFiles(true);
         }
       }, 10000);
@@ -252,26 +255,12 @@
           const base64Data = await readFileAsBase64(file);
           updateQueueStatus(itemId, 'Mengirim...', 'text-blue-600');
 
-          if (isGAS) {
-            const res = await uploadToGAS(base64Data, file.name, file.type);
-            if (res && res.file) {
-              allFiles.unshift(res.file);
-              renderFiles(allFiles);
-            }
-            updateQueueStatus(itemId, 'Selesai ✓', 'text-green-600');
-          } else {
-            await new Promise(r => setTimeout(r, 800));
-            allFiles.unshift({
-              id: 'mock-' + Date.now(),
-              name: file.name,
-              mimeType: file.type,
-              size: formatBytes(file.size),
-              date: 'Baru saja',
-              url: '#',
-              downloadUrl: '#'
-            });
-            updateQueueStatus(itemId, 'Selesai (Preview) ✓', 'text-green-600');
+          const res = await uploadToGAS(base64Data, file.name, file.type);
+          if (res && res.file) {
+            allFiles.unshift(res.file);
+            renderFiles(allFiles);
           }
+          updateQueueStatus(itemId, 'Selesai ✓', 'text-green-600');
         } catch (err) {
           updateQueueStatus(itemId, 'Gagal: ' + err, 'text-red-600');
           showSnackbar('Upload gagal: ' + err);
@@ -305,14 +294,35 @@
     }
 
     function uploadToGAS(base64Data, fileName, mimeType) {
-      return new Promise((resolve, reject) => {
-        google.script.run
-          .withSuccessHandler(res => {
-            if (res.success) resolve(res);
-            else reject(res.message);
-          })
-          .withFailureHandler(err => reject(err.message || err))
-          .uploadFileToDrive(base64Data, fileName, mimeType);
+      if (isGAS) {
+        return new Promise((resolve, reject) => {
+          google.script.run
+            .withSuccessHandler(res => {
+              if (res.success) resolve(res);
+              else reject(res.message);
+            })
+            .withFailureHandler(err => reject(err.message || err))
+            .uploadFileToDrive(base64Data, fileName, mimeType);
+        });
+      }
+
+      // Jalur Fetch API untuk GitHub Pages / Hosting Eksternal
+      return fetch(GAS_WEB_APP_URL, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'text/plain;charset=utf-8'
+        },
+        body: JSON.stringify({
+          action: 'upload',
+          base64Data: base64Data,
+          fileName: fileName,
+          mimeType: mimeType
+        })
+      })
+      .then(response => response.json())
+      .then(res => {
+        if (res.success) return res;
+        throw new Error(res.message || 'Gagal mengunggah ke server');
       });
     }
 
@@ -320,43 +330,40 @@
       const refreshIcon = document.getElementById('refreshIcon');
       if (!silent) refreshIcon.classList.add('animate-spin');
 
+      const handleSuccess = (res) => {
+        refreshIcon.classList.remove('animate-spin');
+        document.getElementById('loadingState').classList.add('hidden');
+        if (res.success) {
+          allFiles = res.files;
+          const desktopQuery = document.getElementById('searchInput').value;
+          const mobileQuery = document.getElementById('searchInputMobile').value;
+          if (desktopQuery || mobileQuery) {
+            filterFiles(Boolean(mobileQuery));
+          } else {
+            renderFiles(allFiles);
+          }
+        } else if (!silent) {
+          showSnackbar('Gagal memuat file: ' + res.message);
+        }
+      };
+
+      const handleError = () => {
+        refreshIcon.classList.remove('animate-spin');
+        document.getElementById('loadingState').classList.add('hidden');
+        if (!silent) showSnackbar('Terjadi kesalahan koneksi ke Google Apps Script.');
+      };
+
       if (isGAS) {
         google.script.run
-          .withSuccessHandler(res => {
-            refreshIcon.classList.remove('animate-spin');
-            document.getElementById('loadingState').classList.add('hidden');
-            if (res.success) {
-              allFiles = res.files;
-              const desktopQuery = document.getElementById('searchInput').value;
-              const mobileQuery = document.getElementById('searchInputMobile').value;
-              if (desktopQuery || mobileQuery) {
-                filterFiles(Boolean(mobileQuery));
-              } else {
-                renderFiles(allFiles);
-              }
-            } else if (!silent) {
-              showSnackbar('Gagal memuat file: ' + res.message);
-            }
-          })
-          .withFailureHandler(err => {
-            refreshIcon.classList.remove('animate-spin');
-            document.getElementById('loadingState').classList.add('hidden');
-            if (!silent) showSnackbar('Terjadi kesalahan koneksi.');
-          })
+          .withSuccessHandler(handleSuccess)
+          .withFailureHandler(handleError)
           .getUploadedFiles();
       } else {
-        setTimeout(() => {
-          refreshIcon.classList.remove('animate-spin');
-          document.getElementById('loadingState').classList.add('hidden');
-          if (allFiles.length === 0) {
-            allFiles = [
-              { id: '1', name: 'Dokumen_Penting_2026.pdf', mimeType: 'application/pdf', size: '1.4 MB', date: '15 Des 2026, 05:30', url: '#', downloadUrl: '#' },
-              { id: '2', name: 'Foto_Liburan_Haarlem.jpg', mimeType: 'image/jpeg', size: '3.2 MB', date: '14 Des 2026, 19:15', url: '#', downloadUrl: '#' },
-              { id: '3', name: 'Catatan_Rapat.txt', mimeType: 'text/plain', size: '12 KB', date: '12 Des 2026, 09:00', url: '#', downloadUrl: '#' }
-            ];
-          }
-          renderFiles(allFiles);
-        }, 500);
+        // Jalur Fetch API untuk GitHub Pages
+        fetch(`${GAS_WEB_APP_URL}?action=list&_t=${Date.now()}`)
+          .then(response => response.json())
+          .then(handleSuccess)
+          .catch(handleError);
       }
     }
 
@@ -449,21 +456,33 @@
       closeDeleteModal();
       showSnackbar('Menghapus file...');
 
+      const handleDeleteRes = (res) => {
+        if (res.success) {
+          showSnackbar('File berhasil dihapus');
+          loadFiles();
+        } else {
+          showSnackbar('Gagal menghapus: ' + res.message);
+        }
+      };
+
       if (isGAS) {
         google.script.run
-          .withSuccessHandler(res => {
-            if (res.success) {
-              showSnackbar('File berhasil dihapus');
-              loadFiles();
-            } else {
-              showSnackbar('Gagal menghapus: ' + res.message);
-            }
-          })
+          .withSuccessHandler(handleDeleteRes)
           .deleteFileFromDrive(id);
       } else {
-        allFiles = allFiles.filter(f => f.id !== id);
-        renderFiles(allFiles);
-        showSnackbar('File dihapus (Mode Preview)');
+        fetch(GAS_WEB_APP_URL, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'text/plain;charset=utf-8'
+          },
+          body: JSON.stringify({
+            action: 'delete',
+            fileId: id
+          })
+        })
+        .then(response => response.json())
+        .then(handleDeleteRes)
+        .catch(() => showSnackbar('Gagal terhubung ke server saat menghapus.'));
       }
     }
 
