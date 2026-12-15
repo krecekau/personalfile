@@ -6,6 +6,8 @@
   <title>Personal Drive</title>
   <!-- Tailwind CSS untuk styling cepat dan modern mirip Google Material Design -->
   <script src="https://cdn.tailwindcss.com"></script>
+  <!-- jsPDF untuk konversi Gambar ke PDF secara instan di browser -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <!-- Google Fonts: Inter -->
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
   <!-- Material Symbols / Icons -->
@@ -159,6 +161,39 @@
     </div>
   </div>
 
+  <!-- Convert Multi-Extension Modal -->
+  <div id="convertModal" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl transform transition-all">
+      <div class="flex items-center gap-3 mb-3">
+        <div class="w-10 h-10 rounded-xl bg-purple-100 text-purple-600 flex items-center justify-center">
+          <span class="material-symbols-outlined">autorenew</span>
+        </div>
+        <div>
+          <h3 class="text-lg font-semibold text-gray-900 leading-tight">Convert Format File</h3>
+          <p id="convertSourceName" class="text-xs text-gray-500 truncate max-w-[260px]"></p>
+        </div>
+      </div>
+
+      <p class="text-xs text-gray-500 mb-3">Pilih ekstensi tujuan (file hasil konversi akan otomatis disimpan ke Drive Anda):</p>
+
+      <div id="convertFormatGrid" class="grid grid-cols-3 gap-2.5 mb-6">
+        <!-- Opsi format diisi otomatis via JS -->
+      </div>
+
+      <div id="convertLoading" class="hidden mb-4 p-3 rounded-xl bg-purple-50 text-purple-700 text-xs font-medium flex items-center gap-2.5">
+        <div class="w-4 h-4 border-2 border-purple-300 border-t-purple-700 rounded-full animate-spin shrink-0"></div>
+        <span>Sedang mengonversi & menyimpan ke Drive...</span>
+      </div>
+
+      <div class="flex justify-end gap-3">
+        <button id="cancelConvertBtn" onclick="closeConvertModal()" class="px-4 py-2 rounded-full text-sm font-medium text-gray-600 hover:bg-gray-100 transition-colors">Batal</button>
+        <button id="confirmConvertBtn" onclick="executeConvert()" class="px-5 py-2 rounded-full text-sm font-medium bg-purple-600 hover:bg-purple-700 text-white transition-colors shadow-sm flex items-center gap-1.5">
+          <span>Convert Sekarang</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
   <!-- Notification Snackbar -->
   <div id="snackbar" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-50 bg-gray-900 text-white text-sm px-5 py-3 rounded-full shadow-lg opacity-0 pointer-events-none transition-opacity duration-300">
     Pesan notifikasi
@@ -170,6 +205,8 @@
 
     let allFiles = [];
     let fileToDeleteId = null;
+    let fileToConvert = null;
+    let selectedTargetExt = null;
 
     // Cek apakah berjalan di dalam iframe GAS atau di hosting eksternal (GitHub Pages)
     const isGAS = typeof google !== 'undefined' && google.script && google.script.run;
@@ -416,6 +453,9 @@
           </div>
 
           <div class="col-span-1 md:col-span-2 flex items-center justify-end gap-1 mt-2 md:mt-0">
+            <button onclick='openConvertModal(${JSON.stringify(file).replace(/'/g, "&#39;")})' title="Convert Format" class="p-2 rounded-full hover:bg-purple-100 text-gray-600 hover:text-purple-600 transition-colors flex items-center justify-center">
+              <span class="material-symbols-outlined text-xl">autorenew</span>
+            </button>
             <a href="${file.downloadUrl}" target="_blank" title="Download File" class="p-2 rounded-full hover:bg-blue-100 text-gray-600 hover:text-blue-600 transition-colors flex items-center justify-center">
               <span class="material-symbols-outlined text-xl">download</span>
             </a>
@@ -428,6 +468,226 @@
           </div>
         `;
         container.appendChild(row);
+      });
+    }
+
+    function openConvertModal(file) {
+      fileToConvert = file;
+      document.getElementById('convertSourceName').textContent = file.name;
+      document.getElementById('convertLoading').classList.add('hidden');
+      document.getElementById('confirmConvertBtn').disabled = false;
+      document.getElementById('cancelConvertBtn').disabled = false;
+
+      const ext = file.name.split('.').pop().toLowerCase();
+      const isImage = file.mimeType.includes('image') || ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'].includes(ext);
+      const isSheet = file.mimeType.includes('spreadsheet') || file.mimeType.includes('excel') || ['xlsx', 'xls', 'csv'].includes(ext);
+      const isSlide = file.mimeType.includes('presentation') || file.mimeType.includes('powerpoint') || ['pptx', 'ppt'].includes(ext);
+
+      let options = [];
+      if (isImage) {
+        options = [
+          { ext: 'jpg', label: 'JPG', desc: 'Foto Kompres' },
+          { ext: 'png', label: 'PNG', desc: 'Transparan' },
+          { ext: 'webp', label: 'WEBP', desc: 'Web Modern' },
+          { ext: 'pdf', label: 'PDF', desc: 'Dokumen' }
+        ];
+      } else if (isSheet) {
+        options = [
+          { ext: 'xlsx', label: 'XLSX', desc: 'Excel' },
+          { ext: 'csv', label: 'CSV', desc: 'Data Tabel' },
+          { ext: 'pdf', label: 'PDF', desc: 'Dokumen' },
+          { ext: 'html', label: 'HTML', desc: 'Halaman Web' }
+        ];
+      } else if (isSlide) {
+        options = [
+          { ext: 'pptx', label: 'PPTX', desc: 'PowerPoint' },
+          { ext: 'pdf', label: 'PDF', desc: 'Dokumen' },
+          { ext: 'txt', label: 'TXT', desc: 'Teks Saja' }
+        ];
+      } else {
+        // Dokumen umum (DOC, DOCX, PDF, TXT, HTML, RTF, dll)
+        options = [
+          { ext: 'pdf', label: 'PDF', desc: 'Dokumen' },
+          { ext: 'docx', label: 'DOCX', desc: 'MS Word' },
+          { ext: 'txt', label: 'TXT', desc: 'Teks Polos' },
+          { ext: 'html', label: 'HTML', desc: 'Halaman Web' },
+          { ext: 'xlsx', label: 'XLSX', desc: 'Spreadsheet' },
+          { ext: 'pptx', label: 'PPTX', desc: 'Presentasi' }
+        ];
+      }
+
+      // Filter agar ekstensi asal tidak muncul sebagai opsi utama jika sama
+      options = options.filter(o => o.ext !== ext);
+      selectedTargetExt = options[0].ext;
+
+      const grid = document.getElementById('convertFormatGrid');
+      grid.innerHTML = '';
+
+      options.forEach((opt, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.ext = opt.ext;
+        btn.className = `convert-opt-btn p-3 rounded-xl border text-left transition-all ${
+          idx === 0 
+            ? 'border-purple-600 bg-purple-50 text-purple-800 ring-2 ring-purple-600/20' 
+            : 'border-gray-200 hover:border-purple-300 text-gray-700'
+        }`;
+        btn.innerHTML = `
+          <div class="font-semibold text-sm">.${opt.label}</div>
+          <div class="text-[11px] opacity-75">${opt.desc}</div>
+        `;
+        btn.onclick = () => selectTargetFormat(opt.ext);
+        grid.appendChild(btn);
+      });
+
+      document.getElementById('convertModal').classList.remove('hidden');
+    }
+
+    function selectTargetFormat(ext) {
+      selectedTargetExt = ext;
+      document.querySelectorAll('.convert-opt-btn').forEach(btn => {
+        if (btn.dataset.ext === ext) {
+          btn.className = 'convert-opt-btn p-3 rounded-xl border text-left transition-all border-purple-600 bg-purple-50 text-purple-800 ring-2 ring-purple-600/20';
+        } else {
+          btn.className = 'convert-opt-btn p-3 rounded-xl border text-left transition-all border-gray-200 hover:border-purple-300 text-gray-700';
+        }
+      });
+    }
+
+    function closeConvertModal() {
+      document.getElementById('convertModal').classList.add('hidden');
+      fileToConvert = null;
+    }
+
+    async function executeConvert() {
+      if (!fileToConvert || !selectedTargetExt) return;
+
+      const loadingEl = document.getElementById('convertLoading');
+      const confirmBtn = document.getElementById('confirmConvertBtn');
+      const cancelBtn = document.getElementById('cancelConvertBtn');
+
+      loadingEl.classList.remove('hidden');
+      confirmBtn.disabled = true;
+      cancelBtn.disabled = true;
+
+      const ext = fileToConvert.name.split('.').pop().toLowerCase();
+      const isImage = fileToConvert.mimeType.includes('image') || ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'].includes(ext);
+
+      try {
+        if (isImage) {
+          // Konversi Gambar di Browser (JPG, PNG, WEBP, PDF) lalu upload ke Drive
+          await convertImageClientSide(fileToConvert, selectedTargetExt);
+        } else {
+          // Konversi Dokumen di Backend Google Apps Script
+          const res = await convertViaGAS(fileToConvert.id, selectedTargetExt);
+          if (res && res.file) {
+            allFiles.unshift(res.file);
+            renderFiles(allFiles);
+          }
+          showSnackbar(`Berhasil convert ke .${selectedTargetExt.toUpperCase()}!`);
+        }
+        closeConvertModal();
+      } catch (err) {
+        showSnackbar('Gagal convert: ' + (err.message || err));
+        loadingEl.classList.add('hidden');
+        confirmBtn.disabled = false;
+        cancelBtn.disabled = false;
+      }
+    }
+
+    function convertViaGAS(fileId, targetExt) {
+      if (isGAS) {
+        return new Promise((resolve, reject) => {
+          google.script.run
+            .withSuccessHandler(res => {
+              if (res.success) resolve(res);
+              else reject(res.message);
+            })
+            .withFailureHandler(err => reject(err.message || err))
+            .convertFileInDrive(fileId, targetExt);
+        });
+      }
+
+      return fetch(GAS_WEB_APP_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          action: 'convert',
+          fileId: fileId,
+          targetExt: targetExt
+        })
+      })
+      .then(response => response.json())
+      .then(res => {
+        if (res.success) return res;
+        throw new Error(res.message || 'Gagal mengonversi di server');
+      });
+    }
+
+    function convertImageClientSide(fileObj, targetExt) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        // Gunakan thumbnail/uc link Google Drive agar bisa dimuat di Canvas
+        img.src = `https://lh3.googleusercontent.com/d/${fileObj.id}=s2048`;
+
+        img.onload = async () => {
+          try {
+            const canvas = document.createElement('canvas');
+            canvas.width = img.naturalWidth;
+            canvas.height = img.naturalHeight;
+            const ctx = canvas.getContext('2d');
+
+            if (targetExt === 'jpg' || targetExt === 'pdf') {
+              ctx.fillStyle = '#FFFFFF';
+              ctx.fillRect(0, 0, canvas.width, canvas.height);
+            }
+            ctx.drawImage(img, 0, 0);
+
+            const baseName = fileObj.name.includes('.')
+              ? fileObj.name.substring(0, fileObj.name.lastIndexOf('.'))
+              : fileObj.name;
+            const newName = `${baseName}_converted.${targetExt}`;
+
+            let base64Result, mimeResult;
+
+            if (targetExt === 'pdf') {
+              const { jsPDF } = window.jspdf;
+              const orientation = canvas.width > canvas.height ? 'l' : 'p';
+              const pdf = new jsPDF({
+                orientation: orientation,
+                unit: 'px',
+                format: [canvas.width, canvas.height]
+              });
+              const imgData = canvas.toDataURL('image/jpeg', 0.92);
+              pdf.addImage(imgData, 'JPEG', 0, 0, canvas.width, canvas.height);
+              base64Result = pdf.output('datauristring');
+              mimeResult = 'application/pdf';
+            } else {
+              const mimeMap = {
+                'jpg': 'image/jpeg',
+                'png': 'image/png',
+                'webp': 'image/webp'
+              };
+              mimeResult = mimeMap[targetExt] || 'image/png';
+              base64Result = canvas.toDataURL(mimeResult, 0.92);
+            }
+
+            const uploadRes = await uploadToGAS(base64Result, newName, mimeResult);
+            if (uploadRes && uploadRes.file) {
+              allFiles.unshift(uploadRes.file);
+              renderFiles(allFiles);
+            }
+            showSnackbar(`Gambar berhasil di-convert ke .${targetExt.toUpperCase()}!`);
+            resolve();
+          } catch (e) {
+            reject(e);
+          }
+        };
+
+        img.onerror = () => {
+          reject(new Error('Gagal memuat gambar untuk konversi. Pastikan file dapat diakses.'));
+        };
       });
     }
 
