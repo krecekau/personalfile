@@ -1,141 +1,3 @@
-<!-- 
-================================================================================
-PANDUAN PEMASANGAN GOOGLE APPS SCRIPT (PERSONAL CLOUD DRIVE)
-================================================================================
-1. Buka https://script.google.com/ dan klik "Project Baru" (New Project).
-2. Hapus semua kode di file `Code.gs`, lalu salin & tempel kode bagian BACKEND 
-   di bawah ini (yang berada di dalam komentar /* === CODE.GS === */).
-3. Jangan lupa ganti `NAMA_FOLDER_ANDA` pada fungsi `getOrCreateFolder` jika 
-   ingin mengubah nama folder penyimpanan di Google Drive Anda.
-4. Di editor Apps Script, klik ikon "+" di sebelah kiri (Files) -> pilih "HTML".
-5. Beri nama file HTML tersebut: `index` (otomatis menjadi `index.html`).
-6. Hapus semua kode bawaan di `index.html`, lalu salin & tempel seluruh kode HTML
-   yang ada di file ini (dari <!DOCTYPE html> sampai </html>).
-7. Klik tombol "Deploy" (Terapkan) di pojok kanan atas -> "New deployment".
-8. Pilih tipe: "Web app" (Aplikasi web).
-9. Atur konfigurasi:
-   - Execute as (Jalankan sebagai): "Me" (Saya)
-   - Who has access (Yang memiliki akses): "Anyone" (Siapa saja - agar bisa 
-     diakses cepat dari HP/Laptop lain tanpa login ulang, atau "Only myself" 
-     jika semua device Anda sudah login dengan akun Google yang sama).
-10. Klik "Deploy", berikan izin akses (Authorize access) ke Google Drive Anda.
-11. Salin URL Web App yang muncul dan buka di HP atau Laptop Anda!
-================================================================================
--->
-
-<!-- 
-/* ============================================================================
-   KODE BACKEND (SALIN KE FILE Code.gs DI GOOGLE APPS SCRIPT)
-   ============================================================================
-
-const FOLDER_NAME = "My_Personal_Transfer_Drive"; // Nama folder otomatis di Google Drive
-
-function doGet(e) {
-  return HtmlService.createHtmlOutputFromFile('index')
-    .setTitle('Personal Drive - Transfer File')
-    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL)
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
-}
-
-// Mendapatkan atau membuat folder khusus agar file tidak berantakan di root Drive
-function getTargetFolder() {
-  const folders = DriveApp.getFoldersByName(FOLDER_NAME);
-  if (folders.hasNext()) {
-    return folders.next();
-  } else {
-    return DriveApp.createFolder(FOLDER_NAME);
-  }
-}
-
-// Fungsi untuk menerima upload file dari frontend (Base64)
-function uploadFileToDrive(base64Data, fileName, mimeType) {
-  try {
-    const folder = getTargetFolder();
-    const splitBase64 = base64Data.split(',');
-    const data = Utilities.base64Decode(splitBase64[1]);
-    const blob = Utilities.newBlob(data, mimeType, fileName);
-    
-    const file = folder.createFile(blob);
-    // Set agar file bisa diakses/diunduh langsung via link oleh pemilik/device lain
-    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
-    
-    return {
-      success: true,
-      message: "File berhasil diunggah!",
-      file: formatFileObject(file)
-    };
-  } catch (error) {
-    return {
-      success: false,
-      message: "Gagal mengunggah: " + error.toString()
-    };
-  }
-}
-
-// Mengambil daftar semua file di dalam folder transfer
-function getUploadedFiles() {
-  try {
-    const folder = getTargetFolder();
-    const files = folder.getFiles();
-    const fileList = [];
-    
-    while (files.hasNext()) {
-      const file = files.next();
-      if (!file.isTrashed()) {
-        fileList.push(formatFileObject(file));
-      }
-    }
-    
-    // Urutkan dari yang paling baru diupload
-    fileList.sort((a, b) => new Date(b.rawDate) - new Date(a.rawDate));
-    return { success: true, files: fileList };
-  } catch (error) {
-    return { success: false, message: error.toString() };
-  }
-}
-
-// Menghapus file (memindahkan ke Trash Google Drive)
-function deleteFileFromDrive(fileId) {
-  try {
-    const file = DriveApp.getFileById(fileId);
-    file.setTrashed(true);
-    return { success: true };
-  } catch (error) {
-    return { success: false, message: error.toString() };
-  }
-}
-
-// Helper untuk memformat metadata file
-function formatFileObject(file) {
-  const bytes = file.getSize();
-  let sizeStr = "0 B";
-  if (bytes > 0) {
-    const k = 1024;
-    const sizes = ['B', 'KB', 'MB', 'GB'];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    sizeStr = parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
-  }
-
-  const dateObj = file.getDateCreated();
-  const formattedDate = Utilities.formatDate(dateObj, Session.getScriptTimeZone(), "dd MMM yyyy, HH:mm");
-
-  return {
-    id: file.getId(),
-    name: file.getName(),
-    mimeType: file.getMimeType(),
-    size: sizeStr,
-    date: formattedDate,
-    rawDate: dateObj.toISOString(),
-    url: file.getUrl(),
-    downloadUrl: "https://drive.google.com/uc?export=download&id=" + file.getId()
-  };
-}
-
-   ============================================================================
-   AKHIR KODE BACKEND (Code.gs)
-   ============================================================================ */
--->
-
 <!DOCTYPE html>
 <html lang="id">
 <head>
@@ -144,14 +6,14 @@ function formatFileObject(file) {
   <title>Personal Drive</title>
   <!-- Tailwind CSS untuk styling cepat dan modern mirip Google Material Design -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Google Fonts: Inter & Roboto -->
+  <!-- Google Fonts: Inter -->
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
   <!-- Material Symbols / Icons -->
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" />
   <style>
     body {
       font-family: 'Inter', sans-serif;
-      background-color: #f8fafd; /* Warna latar khas Google Drive modern */
+      background-color: #f8fafd;
       color: #1f1f1f;
     }
     .drive-shadow {
@@ -160,7 +22,6 @@ function formatFileObject(file) {
     .drive-shadow-hover:hover {
       box-shadow: 0 1px 3px 0 rgba(60,64,67,0.3), 0 4px 8px 3px rgba(60,64,67,0.15);
     }
-    /* Custom scrollbar */
     ::-webkit-scrollbar { width: 8px; height: 8px; }
     ::-webkit-scrollbar-track { background: transparent; }
     ::-webkit-scrollbar-thumb { background: #dadce0; border-radius: 4px; }
@@ -207,7 +68,6 @@ function formatFileObject(file) {
     
     <!-- Action Bar & Mobile Search -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-      <!-- Tombol "+ Baru / Upload" Khas Google Drive -->
       <div class="flex items-center gap-3">
         <button 
           onclick="document.getElementById('fileInput').click()" 
@@ -242,9 +102,8 @@ function formatFileObject(file) {
       <p class="text-sm text-gray-600 font-medium">Klik di sini atau seret (drag & drop) file ke area ini untuk mengunggah</p>
     </div>
 
-    <!-- Container Daftar File (Putih Bersih dengan Sudut Membulat khas Drive) -->
+    <!-- Container Daftar File -->
     <div class="bg-white rounded-2xl shadow-sm border border-gray-200/80 flex-1 flex flex-col overflow-hidden">
-      <!-- Toolbar Sub-header -->
       <div class="px-5 py-3.5 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
         <div class="flex items-center gap-2">
           <span class="text-sm font-semibold text-gray-700">File Tersimpan</span>
@@ -275,24 +134,20 @@ function formatFileObject(file) {
       </div>
 
       <!-- File List Container -->
-      <div id="fileListContainer" class="divide-y divide-gray-100">
-        <!-- Item file akan di-render di sini oleh JavaScript -->
-      </div>
+      <div id="fileListContainer" class="divide-y divide-gray-100"></div>
     </div>
   </main>
 
-  <!-- Upload Progress Toast / Floating Card (Pojok Kanan Bawah ala Google Drive) -->
+  <!-- Upload Progress Toast -->
   <div id="uploadToast" class="hidden fixed bottom-5 right-5 z-50 w-80 sm:w-96 bg-white rounded-2xl shadow-xl border border-gray-200 overflow-hidden transition-all">
     <div class="bg-[#1f1f1f] text-white px-4 py-3 flex items-center justify-between">
       <span id="uploadToastTitle" class="text-sm font-medium">Mengunggah file...</span>
       <span id="uploadSpinner" class="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
     </div>
-    <div id="uploadQueueList" class="p-3 max-h-48 overflow-y-auto divide-y divide-gray-100 text-sm">
-      <!-- Daftar progres upload -->
-    </div>
+    <div id="uploadQueueList" class="p-3 max-h-48 overflow-y-auto divide-y divide-gray-100 text-sm"></div>
   </div>
 
-  <!-- Custom Delete Confirmation Modal (Pengganti confirm() bawaan browser) -->
+  <!-- Custom Delete Confirmation Modal -->
   <div id="deleteModal" class="hidden fixed inset-0 z-50 bg-black/40 backdrop-blur-xs flex items-center justify-center p-4">
     <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl transform transition-all">
       <h3 class="text-lg font-semibold text-gray-900 mb-2">Hapus File?</h3>
@@ -316,13 +171,18 @@ function formatFileObject(file) {
     // Cek apakah berjalan di dalam lingkungan Google Apps Script atau preview lokal
     const isGAS = typeof google !== 'undefined' && google.script && google.script.run;
 
-    // Inisialisasi saat halaman dimuat
     window.onload = function() {
       setupDragAndDrop();
       loadFiles();
+      
+      // Auto-sync setiap 10 detik agar file dari device lain muncul otomatis
+      setInterval(() => {
+        if (isGAS && document.visibilityState === 'visible') {
+          loadFiles(true);
+        }
+      }, 10000);
     };
 
-    // Setup Drag and Drop
     function setupDragAndDrop() {
       const dropZone = document.getElementById('dropZone');
       
@@ -350,19 +210,15 @@ function formatFileObject(file) {
 
       dropZone.addEventListener('drop', (e) => {
         const dt = e.dataTransfer;
-        const files = dt.files;
-        processFiles(files);
+        processFiles(dt.files);
       }, false);
     }
 
-    // Menangani pemilihan file dari tombol
     function handleFileSelect(event) {
-      const files = event.target.files;
-      processFiles(files);
-      event.target.value = ''; // Reset input agar bisa upload file yang sama lagi
+      processFiles(event.target.files);
+      event.target.value = '';
     }
 
-    // Memproses dan mengunggah file satu per satu
     async function processFiles(files) {
       if (!files || files.length === 0) return;
 
@@ -380,7 +236,6 @@ function formatFileObject(file) {
         const file = files[i];
         const itemId = 'up-' + i;
 
-        // Tambahkan item ke antrean visual
         queueList.innerHTML += `
           <div id="${itemId}" class="py-2 flex items-center justify-between gap-2">
             <span class="truncate text-gray-700 font-medium text-xs">${escapeHtml(file.name)}</span>
@@ -388,7 +243,6 @@ function formatFileObject(file) {
           </div>
         `;
 
-        // Validasi ukuran (Apps Script aman di bawah 35MB untuk Base64)
         if (file.size > 35 * 1024 * 1024) {
           updateQueueStatus(itemId, 'Terlalu besar (>35MB)', 'text-red-600');
           continue;
@@ -399,10 +253,13 @@ function formatFileObject(file) {
           updateQueueStatus(itemId, 'Mengirim...', 'text-blue-600');
 
           if (isGAS) {
-            await uploadToGAS(base64Data, file.name, file.type);
+            const res = await uploadToGAS(base64Data, file.name, file.type);
+            if (res && res.file) {
+              allFiles.unshift(res.file);
+              renderFiles(allFiles);
+            }
             updateQueueStatus(itemId, 'Selesai ✓', 'text-green-600');
           } else {
-            // Simulasi jika dibuka di luar Google Apps Script (Mode Preview)
             await new Promise(r => setTimeout(r, 800));
             allFiles.unshift({
               id: 'mock-' + Date.now(),
@@ -416,16 +273,15 @@ function formatFileObject(file) {
             updateQueueStatus(itemId, 'Selesai (Preview) ✓', 'text-green-600');
           }
         } catch (err) {
-          updateQueueStatus(itemId, 'Gagal', 'text-red-600');
+          updateQueueStatus(itemId, 'Gagal: ' + err, 'text-red-600');
+          showSnackbar('Upload gagal: ' + err);
           console.error(err);
         }
       }
 
       toastTitle.textContent = 'Proses upload selesai';
       spinner.classList.add('hidden');
-      loadFiles();
 
-      // Sembunyikan toast otomatis setelah 4 detik
       setTimeout(() => {
         toast.classList.add('hidden');
       }, 4000);
@@ -455,15 +311,14 @@ function formatFileObject(file) {
             if (res.success) resolve(res);
             else reject(res.message);
           })
-          .withFailureHandler(err => reject(err))
+          .withFailureHandler(err => reject(err.message || err))
           .uploadFileToDrive(base64Data, fileName, mimeType);
       });
     }
 
-    // Mengambil daftar file dari Google Drive
-    function loadFiles() {
+    function loadFiles(silent = false) {
       const refreshIcon = document.getElementById('refreshIcon');
-      refreshIcon.classList.add('animate-spin');
+      if (!silent) refreshIcon.classList.add('animate-spin');
 
       if (isGAS) {
         google.script.run
@@ -472,19 +327,24 @@ function formatFileObject(file) {
             document.getElementById('loadingState').classList.add('hidden');
             if (res.success) {
               allFiles = res.files;
-              renderFiles(allFiles);
-            } else {
+              const desktopQuery = document.getElementById('searchInput').value;
+              const mobileQuery = document.getElementById('searchInputMobile').value;
+              if (desktopQuery || mobileQuery) {
+                filterFiles(Boolean(mobileQuery));
+              } else {
+                renderFiles(allFiles);
+              }
+            } else if (!silent) {
               showSnackbar('Gagal memuat file: ' + res.message);
             }
           })
           .withFailureHandler(err => {
             refreshIcon.classList.remove('animate-spin');
             document.getElementById('loadingState').classList.add('hidden');
-            showSnackbar('Terjadi kesalahan koneksi.');
+            if (!silent) showSnackbar('Terjadi kesalahan koneksi.');
           })
           .getUploadedFiles();
       } else {
-        // Data dummy khusus mode preview UI
         setTimeout(() => {
           refreshIcon.classList.remove('animate-spin');
           document.getElementById('loadingState').classList.add('hidden');
@@ -500,7 +360,6 @@ function formatFileObject(file) {
       }
     }
 
-    // Menampilkan daftar file ke HTML
     function renderFiles(files) {
       const container = document.getElementById('fileListContainer');
       const emptyState = document.getElementById('emptyState');
@@ -525,7 +384,6 @@ function formatFileObject(file) {
         row.className = 'grid grid-cols-1 md:grid-cols-12 gap-2 md:gap-4 px-5 py-3.5 items-center hover:bg-[#f0f4f9] transition-colors group';
         
         row.innerHTML = `
-          <!-- Nama & Ikon File -->
           <div class="col-span-1 md:col-span-6 flex items-center gap-3 min-w-0">
             <div class="w-9 h-9 rounded-lg ${iconInfo.bg} ${iconInfo.color} flex items-center justify-center shrink-0">
               <span class="material-symbols-outlined text-xl">${iconInfo.icon}</span>
@@ -534,7 +392,6 @@ function formatFileObject(file) {
               <a href="${file.url}" target="_blank" class="text-sm font-medium text-gray-800 hover:text-blue-600 truncate block" title="${escapeHtml(file.name)}">
                 ${escapeHtml(file.name)}
               </a>
-              <!-- Info tambahan khusus tampilan Mobile -->
               <div class="flex items-center gap-2 text-xs text-gray-400 md:hidden mt-0.5">
                 <span>${file.size}</span>
                 <span>•</span>
@@ -543,17 +400,14 @@ function formatFileObject(file) {
             </div>
           </div>
 
-          <!-- Tanggal (Desktop) -->
           <div class="hidden md:block col-span-3 text-xs text-gray-500">
             ${file.date}
           </div>
 
-          <!-- Ukuran (Desktop) -->
           <div class="hidden md:block col-span-1 text-xs text-gray-500">
             ${file.size}
           </div>
 
-          <!-- Tombol Aksi (Download, Buka, Hapus) -->
           <div class="col-span-1 md:col-span-2 flex items-center justify-end gap-1 mt-2 md:mt-0">
             <a href="${file.downloadUrl}" target="_blank" title="Download File" class="p-2 rounded-full hover:bg-blue-100 text-gray-600 hover:text-blue-600 transition-colors flex items-center justify-center">
               <span class="material-symbols-outlined text-xl">download</span>
@@ -570,14 +424,12 @@ function formatFileObject(file) {
       });
     }
 
-    // Pencarian file real-time
     function filterFiles(isMobile = false) {
       const query = document.getElementById(isMobile ? 'searchInputMobile' : 'searchInput').value.toLowerCase();
       const filtered = allFiles.filter(f => f.name.toLowerCase().includes(query));
       renderFiles(filtered);
     }
 
-    // Modal Konfirmasi Hapus
     function openDeleteModal(id, name) {
       fileToDeleteId = id;
       document.getElementById('deleteFileName').textContent = name;
@@ -615,7 +467,6 @@ function formatFileObject(file) {
       }
     }
 
-    // Helper: Menentukan ikon & warna berdasarkan tipe file ala Google Drive
     function getFileIcon(mimeType, fileName) {
       const ext = fileName.split('.').pop().toLowerCase();
       if (mimeType.includes('image') || ['jpg', 'jpeg', 'png', 'gif', 'webp'].includes(ext)) {
